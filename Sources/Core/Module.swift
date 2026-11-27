@@ -49,6 +49,7 @@ public protocol Module {
     ///
     /// This requirement is separately availability-gated so the rest of ``Module`` remains usable before
     /// Swift concurrency became available on Apple platforms. The default returns ``moduleInfo`` unchanged.
+	/// This info will often replace moduleInfo, so ``moduleInfo`` values should be included.
     @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
     static func loadDetailedModuleInfo() async -> [Field]
 

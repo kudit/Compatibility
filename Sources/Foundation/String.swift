@@ -1157,7 +1157,6 @@ public extension String {
         return self.replacingCharacters(in: "/=\\?%*|'\"<>:", with:"_")
     }
 #endif
-#if !DEBUG
     /// get the basename of the file without the extension (returns entire string if no extension)
     @available(*, deprecated, message: "use fileBasename method on NSURL") // TODO: see where used and adapt.
     var fileBasename: String {
@@ -1173,7 +1172,6 @@ public extension String {
     var fileExtension: String {
         return self.replacingOccurrences(of: "\(self.fileBasename).", with: "")
     }
-#endif
 
 @MainActor
     internal static let testEncoding: TestClosure = {
@@ -1402,7 +1400,6 @@ public extension String {
 """
     }
     
-#if !DEBUG
     /// Return an object extracted from the JSON data in this string or nil if this is not a valid JSON string.
     @available(*, deprecated, message: "Is this used by anyone/anything?  If not, remove.  Deprecated in version 1.0.13")
     var JSONObject: Any? {
@@ -1414,7 +1411,6 @@ public extension String {
             return nil
         }
     }
-#endif
     
 // Testing is only supported with Swift 5.9+
 #if compiler(>=5.9)

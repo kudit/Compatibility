@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.21.10 2026-11-26
+Added deprecated-API regression tests with compiler-gated deprecation-warning suppression so we can keep deprecated compatibility declarations available in Debug builds.
+Merge version-history strings across local writes and incoming cloud updates, and allow Application's initial cloud sync ten seconds before saving its merged history.  Fixed the issue where testing would reset the version history strings which was the real issue.
+Use the stack-backed LegacyList and explicit LegacyListRow wrappers in Compatibility diagnostics and test screens to ensure line goes across in short fields.
+Add plural-ending support for any Collection, based on its element count.
+Show immediate module information while additional details load, and documented that detailed information should include the immediate fields.
+Clear the UTM guest CoreSimulator cache after connecting and before checking available build space.
+Print the Compatibility code version used by spichecks at startup, reading it from Package.swift or installer metadata instead of duplicating the version in the runner.
+Hide expected deprecation warnings from SPI diagnostics while keeping other compiler warnings visible.
+
 ## v1.21.9 2026-11-17
 Preserve successful SPI matrix cells across package edits for failure-focused reruns; clear cached passes after the selected matrix succeeds or with --reset.
 Limit the older-compiler UTM matrix to macOS, iOS, and watchOS; tvOS and visionOS remain covered by the current host compiler.
@@ -845,6 +855,13 @@ Test including capabilities for compatibility in a project that doesn't have ent
 
 Can test Linux by changing `canImport(Combine)` to `canImport(CombineBAD)`
 
+Add deprecated tests and suppress warnings in tests using:
+```swift
+#if compiler(>=6.4)
+@diagnose(DeprecatedDeclaration, as: ignored) // Suppress deprecation warnings so that we can test deprecated code
+#endif
+// test function that tests deprecations
+```
 
 ## Legacy Reference
 NOTE: Version needs to be updated in the following places:

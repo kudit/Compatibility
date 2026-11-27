@@ -95,7 +95,6 @@ public extension Date {
             return nil
         }
     }
-#if !DEBUG
     /// create a date from a `dateString` in the specified `format`
     /// If there is a bad format or this can't happen, will set to reference date.  Use the failable init instead for better checking.`
     @available(*, deprecated, renamed: "init(from:format:)")
@@ -106,7 +105,6 @@ public extension Date {
             self = .init(timeIntervalSinceReferenceDate: 0)
         }
     }
-#endif
     @MainActor
     internal static let testInit: TestClosure = {
         let date = Date(from: "2023-01-02 17:12:00", format: .mysqlDateTimeFormat)
@@ -131,7 +129,6 @@ public extension Date {
     
 
     // MARK: - Legacy deprecations
-#if !DEBUG
     /// Return the date formmated using the `formatString`.  See NSDateFormatter for format information.
     @available(*, deprecated, renamed: "formatted(withFormat:)")
     func string(withFormat formatString: String) -> String {
@@ -151,7 +148,6 @@ public extension Date {
     func string(withStyle dateFormatterStyle:DateFormatter.Style) -> String {
         return self.formatted(date: dateFormatterStyle.dateStyle, time: .omitted)
     }
-#endif
 #endif
     
     // MARK: - Tests

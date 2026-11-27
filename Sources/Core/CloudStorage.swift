@@ -14,6 +14,39 @@ import Combine
 @MainActor
 private let sync = CloudStorageSync.shared
 
+/// Defines how a proposed local value is combined with the current cloud value.
+public struct CloudStorageMergePolicy<Value> {
+	private let mergeValues: (Value, Value) -> Value
+
+	/// Creates a custom merge policy. The first value is local; the second is from the store.
+	public init(_ merge: @escaping (_ local: Value, _ cloud: Value) -> Value) {
+		self.mergeValues = merge
+	}
+
+	func merge(local: Value, cloud: Value) -> Value {
+		mergeValues(local, cloud)
+	}
+}
+
+public extension CloudStorageMergePolicy where Value == String {
+	/// Unions comma-separated version strings, removing duplicates and sorting the result.
+	static var versionString: Self {
+		Self { local, cloud in
+			[Version](rawValue: "\(local),\(cloud)").rawValue
+		}
+	}
+}
+
+public extension CloudStorageMergePolicy where Value == String? {
+	/// Unions optional comma-separated version strings, removing duplicates and sorting the result.
+	static var versionString: Self {
+		Self { local, cloud in
+			let merged = [Version](rawValue: "\(local ?? ""),\(cloud ?? "")").rawValue
+			return merged.isEmpty ? nil : merged
+		}
+	}
+}
+
 @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
 @MainActor
 @propertyWrapper public struct CloudStorage<Value>: DynamicProperty {
@@ -28,8 +61,8 @@ private let sync = CloudStorageSync.shared
         Binding { object.value } set: { object.value = $0 }
     }
 
-    public init(keyName key: String, syncGet: @escaping () -> Value, syncSet: @escaping (Value) -> Void) {
-        self.object = CloudStorageObject(key: key, syncGet: syncGet, syncSet: syncSet)
+    public init(keyName key: String, mergePolicy: CloudStorageMergePolicy<Value>? = nil, syncGet: @escaping () -> Value, syncSet: @escaping (Value) -> Void) {
+        self.object = CloudStorageObject(key: key, mergePolicy: mergePolicy, syncGet: syncGet, syncSet: syncSet)
     }
 
 //    @MainActor // prevent publishing on background thread
@@ -53,6 +86,7 @@ private let sync = CloudStorageSync.shared
 internal class KeyObserver {
     weak var storageObjectWillChange: ObservableObjectPublisher?
     weak var enclosingObjectWillChange: ObservableObjectPublisher?
+	var externalChange: (() -> Void)?
 
     func keyChanged() {
         // Need to do from main actor? Also can't do during view updates.
@@ -61,6 +95,11 @@ internal class KeyObserver {
             self.enclosingObjectWillChange?.send()
         }
     }
+
+	func cloudValueChanged() {
+		externalChange?()
+		keyChanged()
+	}
 }
 
 @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
@@ -69,26 +108,45 @@ internal class CloudStorageObject<Value>: ObservableObject {
     private let key: String
     private let syncGet: () -> Value
     private let syncSet: (Value) -> Void
+	private let mergePolicy: CloudStorageMergePolicy<Value>?
+	private var lastValue: Value
 
     let keyObserver = KeyObserver()
 
     var value: Value {
         get { syncGet() }
         set {
-            syncSet(newValue)
+			let value = mergePolicy?.merge(local: newValue, cloud: syncGet()) ?? newValue
+			lastValue = value
+			syncSet(value)
             sync.notifyObservers(for: key)
             sync.synchronize()
         }
     }
 
-    init(key: String, syncGet: @escaping () -> Value, syncSet: @escaping (Value) -> Void) {
+    init(key: String, mergePolicy: CloudStorageMergePolicy<Value>?, syncGet: @escaping () -> Value, syncSet: @escaping (Value) -> Void) {
         self.key = key
         self.syncGet = syncGet
         self.syncSet = syncSet
+		self.mergePolicy = mergePolicy
+		self.lastValue = syncGet()
 
         keyObserver.storageObjectWillChange = objectWillChange
+		keyObserver.externalChange = { [weak self] in self?.mergeIncomingCloudValue() }
         sync.addObserver(keyObserver, key: key)
     }
+
+	private func mergeIncomingCloudValue() {
+		guard let mergePolicy else { return }
+		let cloudValue = syncGet()
+		let mergedValue = mergePolicy.merge(local: lastValue, cloud: cloudValue)
+		lastValue = mergedValue
+		let currentValue = cloudValue as? AnyHashable
+		let resolvedValue = mergedValue as? AnyHashable
+		guard currentValue == nil || resolvedValue == nil || currentValue != resolvedValue else { return }
+		syncSet(mergedValue)
+		sync.synchronize()
+	}
 
     deinit {
         // TODO: May need to keep a local copy of self.keyObserver so we don't need to access self in the main closure?
@@ -131,9 +189,10 @@ extension CloudStorage where Value == Double {
 
 @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
 extension CloudStorage where Value == String {
-    public init(wrappedValue: Value, _ key: String) {
+	public init(wrappedValue: Value, _ key: String, mergePolicy: CloudStorageMergePolicy<Value>? = nil) {
         self.init(
             keyName: key,
+			mergePolicy: mergePolicy,
             syncGet: { sync.string(for: key) ?? wrappedValue },
             syncSet: { newValue in sync.set(newValue, for: key) })
     }
@@ -223,9 +282,10 @@ extension CloudStorage where Value == Double? {
 
 @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
 extension CloudStorage where Value == String? {
-    public init(_ key: String) {
+	public init(_ key: String, mergePolicy: CloudStorageMergePolicy<Value>? = nil) {
         self.init(
             keyName: key,
+			mergePolicy: mergePolicy,
             syncGet: { sync.string(for: key) },
             syncSet: { newValue in sync.set(newValue, for: key) })
     }

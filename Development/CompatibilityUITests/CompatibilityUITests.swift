@@ -519,10 +519,10 @@ final class CompatibilityUITests: XCTestCase {
             row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         }
         if screen.name == "All Tests" {
-            let list = app.outlines[screen.identifier]
-            // The selected page swaps synchronously with the click. Send the pointer and wheel
-            // gesture directly to its outline without waiting for accessibility existence.
-            scrollThroughAllTests(list, in: app)
+            // LegacyList uses a ScrollView/LazyVStack on macOS, so it is exposed as a scroll view,
+            // not as the Outline exposed by SwiftUI's native List.
+            let screenView = app.descendants(matching: .any)[screen.identifier]
+            scrollThroughAllTests(screenView, in: app)
         }
         // A click can arrive while SwiftUI is changing screens even when XCTest reports the app idle.
         // Retry only this visible row, then verify its selected state directly before moving on.
@@ -640,9 +640,12 @@ final class CompatibilityUITests: XCTestCase {
     @MainActor
     private static func scrollThroughAllTests(_ screenElement: XCUIElement, in app: XCUIApplication) {
 #if os(macOS)
-        // Move through the stable window geometry before querying the identified outline as a scroller.
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.55)).hover()
-        screenElement.scroll(byDeltaX: 0, deltaY: -10_000)
+        // SwiftUI does not expose LegacyList's ScrollView as an accessibility element on macOS.
+        // Send the wheel gesture through the window at the All Tests content position immediately after the click.
+        let window = app.windows.firstMatch
+        let center = window.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.55))
+        center.hover()
+        window.scroll(byDeltaX: 0, deltaY: -10_000)
 #else
         let scrollable = contentScrollable(in: screenElement)
         for _ in 0..<3 { scrollable.swipeUp(velocity: .fast) }

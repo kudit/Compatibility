@@ -160,6 +160,16 @@ public extension Int {
         }
     }
 }
+public extension Collection {
+	/// Adds an "s" (or specified ending) if the value is anything other than 1.
+	/// If you need a completely different term, you can specify the versions like this:
+	/// ```swift
+	/// number.pluralEnding("teeth", singularEnding: "tooth")
+	/// ```
+	func pluralEnding(_ pluralEnding: String = "s", singularEnding: String = "") -> String {
+		return self.count.pluralEnding(pluralEnding, singularEnding: singularEnding)
+	}
+}
 @MainActor
 internal let pluralTests: TestClosure = {
     try expect(0.pluralEnding() == "s")
@@ -178,12 +188,10 @@ public extension BinaryInteger {
         Int64(self)
     }
 #if canImport(Foundation)
-#if !DEBUG // to hide from compiler during debug so there aren't warnings or errors
     @available(*, deprecated, renamed: "byteString(countStyle:)", message: "use byteString(countStyle) instead so we know whether to convert with 1000 or 1024 division")
     var byteString: String {
         return byteString(.file)
     }
-#endif
     func byteString(_ countStyle: ByteCountFormatter.CountStyle) -> String {
         return ByteCountFormatter.string(fromByteCount: bytes, countStyle: countStyle)
     }

@@ -254,7 +254,7 @@ struct VisualShowcaseView: View {
 @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
 @MainActor
 struct BackportShowcaseView: View {
-    @State private var symbolName: String? = "cloud.rainbow.crop"
+    @State private var symbolName: SFSymbol? = "cloud.rainbow.crop"
     @State private var backportSelection = 0
     @State private var backportScrollDisabled = false
     // Keep callback results visible so UI tests can verify both Backport.onChange closure variants.
@@ -319,9 +319,9 @@ struct BackportShowcaseView: View {
                     .padding()
                 }
 
-                Backport.GroupBox("Backported SF Symbol image") {
+                Backport.GroupBox("SF Symbol image comparison") {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Enter an SF Symbol name. Backport.Image uses the native symbol image where available and a text fallback on older macOS versions. The field is also a live ClearableTextField example.")
+                        Text("Enter a symbol name to compare Backport.Image with SwiftUI's native image. Both previews use Multicolor rendering.")
                             .font(.caption)
 							.backport.foregroundStyle(Color.gray)
 
@@ -332,11 +332,11 @@ struct BackportShowcaseView: View {
                             .disableSmartQuotes()
                             .backport.accessibilityIdentifier("backport.symbol.field")
 
+                        // Apply the same Multicolor rendering mode to both paths to isolate Backport behavior.
                         HStack {
-                            /// Preserve SF Symbol palette colors where multicolor rendering is available.
                             Backport.Image(systemName: symbolName ?? "questionmark")
                                 .closure { view in
-                                    if #available(iOS 15, macOS 12, tvOS 15, watchOS 8, *) {
+                                    if #available(iOS 15, macOS 12, tvOS 15, watchOS 8, visionOS 1, *) {
                                         view.symbolRenderingMode(.multicolor)
                                     } else {
                                         view.foregroundColor(.blue)
@@ -344,6 +344,26 @@ struct BackportShowcaseView: View {
                                 }
                                 .font(.largeTitle)
                                 .backport.accessibilityIdentifier("backport.symbol.preview")
+                            Text("Backport")
+                                .font(.caption)
+
+#if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
+                            if #available(macOS 11, *) {
+                                SwiftUI.Image(systemName: symbolName ?? "questionmark")
+                                    .closure { view in
+                                        if #available(iOS 15, macOS 12, tvOS 15, watchOS 8, visionOS 1, *) {
+                                            view.symbolRenderingMode(.multicolor)
+                                        } else {
+                                            view.foregroundColor(.blue)
+                                        }
+                                    }
+                                    .font(.largeTitle)
+                                    .backport.accessibilityIdentifier("native.symbol.preview")
+                                Text("Native")
+                                    .font(.caption)
+                            }
+#endif
+
                             Text("Current symbol: \(symbolName ?? "<empty>")")
                                 .backport.accessibilityIdentifier("backport.symbol.status")
                         }

@@ -108,10 +108,10 @@ PY
 	fi
 }
 
+oldest_minor="${oldest%.*}"
 for compiler in "$current" "$oldest"; do
 	install_swiftorg_sdk "$compiler" static-sdk
 done
-oldest_minor="${oldest%.*}"
 
 # The current compiler receives the official WASI and Android SDK bundles.
 for platform in wasm-sdk android-sdk; do
@@ -193,6 +193,13 @@ done
 mkdir -p "$root/bin"
 cp "$source_dir/spichecks" "$source_dir/spichecks-install" "$root/bin/"
 chmod +x "$root/bin/spichecks" "$root/bin/spichecks-install"
+compatibility_code_version="${SPI_CHECKS_CODE_VERSION:-}"
+if [[ -z "$compatibility_code_version" && -f "$source_dir/Package.swift" ]]; then
+	compatibility_code_version="$(awk -F'"' '/^[[:space:]]*let version = / {print $2; exit}' "$source_dir/Package.swift")"
+fi
+if [[ -n "$compatibility_code_version" ]]; then
+	printf '%s\n' "$compatibility_code_version" > "$root/bin/spichecks-version"
+fi
 printf '\nInstalled Swift toolchains and cross-platform SDKs under %s\n' "$root"
 printf 'Compiler versions: %s and %s\n' "$oldest" "$current"
 printf 'Android NDK path: %s\n' "$ndk"

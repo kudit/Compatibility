@@ -129,33 +129,27 @@ public extension Date {
     func isOlderThan(days: Double) -> Bool {
         return self.isOlderThan(hours: days * 24)
     }
-#if !DEBUG
     @available(*, deprecated, renamed: "isOlderThan(days:)", message: "renamed")
     func isOlderThanDays(_ days: Double) -> Bool {
         return self.isOlderThan(days: days)
     }
-#endif
     
     func isOlderThan(hours: Double) -> Bool {
         return self.isOlderThan(seconds: hours * 60 * 60)
     }
-#if !DEBUG
     @available(*, deprecated, renamed: "isOlderThan(hours:)", message: "renamed")
     func isOlderThanHours(_ hours: Double) -> Bool {
         return isOlderThan(hours: hours)
     }
-#endif
     
     func isOlderThan(seconds: Double) -> Bool {
         let delta = -self.timeIntervalSinceNow
         return delta > seconds
     }
-#if !DEBUG
     @available(*, deprecated, renamed: "isOlderThan(seconds:)", message: "renamed")
     func isOlderThanSeconds(_ seconds: Double) -> Bool {
         return isOlderThan(seconds: seconds)
     }
-#endif
     // TODO: add hasBeen(days:, etc?  Or does hasPassed take care of this?  Is there a default method that handles the above cases too?  Perhaps elapsedTime with a TimeInterval?
     
     /// Unix timestamp

@@ -63,7 +63,7 @@ public class CloudStorageSync: ObservableObject {
         debug("External change of keys: \(keys)", level: .DEBUG) // TODO: Make silent once confirmed working
         for key in keys {
             for observer in self.observers[key, default: []] {
-                observer.keyChanged()
+				observer.cloudValueChanged()
             }
         }
     }

@@ -81,24 +81,24 @@ public struct LegacyListSection<Content: View>: View {
 
 @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
 public struct LegacyListFieldSections: View {
-    public let sections: OrderedDictionary<String, [Field]>
+	public let sections: OrderedDictionary<String, [Field]>
 
-    public init(sections: OrderedDictionary<String, [Field]>) {
-        self.sections = sections
-    }
+	public init(sections: OrderedDictionary<String, [Field]>) {
+		self.sections = sections
+	}
 
-    public var body: some View {
-        ForEach(sections.keys.elements, id: \.self) { key in
-            let fields = sections[key] ?? []
-            LegacyListSection(key) {
-                ForEach(fields.indices, id: \.self) { index in
-                    LegacyListRow {
-                        FieldView(fields[index])
-                    }
-                }
-            }
-        }
-    }
+	public var body: some View {
+		ForEach(sections.keys.elements, id: \.self) { key in
+			let fields = sections[key] ?? []
+			LegacyListSection(key) {
+				ForEach(fields.indices, id: \.self) { index in
+					LegacyListRow {
+						FieldView(fields[index])
+					}
+				}
+			}
+		}
+	}
 }
 
 /// Applies the inset, minimum height, and separator treatment used by `LegacyList` rows.
@@ -117,8 +117,8 @@ public struct LegacyListRow<Content: View>: View {
 			.backport.overlay(alignment: .bottom) {
 				Rectangle()
 					.fill(Color.primary.opacity(0.12))
-					.frame(height: 0.5)
-					.padding(.leading, 16)
+					.frame(height: 1.5)
+					.padding([.leading, .trailing], 16)
 					.backport.accessibilityHidden(true)
 			}
 	}

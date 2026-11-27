@@ -677,28 +677,27 @@ extension DataStoreTestModel {
     @MainActor
     internal static let tests: [TestCase] = [
 		TestCase("DataStore module version and timestamp properties", executionMode: .parallel) { @MainActor in
-            guard DataStoreType.iCloud.shared.isLocal else { return }
-
-            let defaults = UserDefaults.standard
+            let store = DataStoreType.iCloud.shared
+            guard store.isLocal else { return }
             let keys = [
-                String.string1Key,
                 String.compatibilityVersionsRunKey,
-                "doubleTest",
-                String.lastSavedKey,
             ]
-            let savedValues = keys.map { ($0, defaults.object(forKey: $0)) }
+            let savedValues = keys.map { ($0, store.object(forKey: $0)) }
+            let model = DataStoreTestModel()
+            let originalModelVersions = model.moduleVersionsRunStorage
             defer {
                 for (key, value) in savedValues {
                     if let value {
-                        defaults.set(value, forKey: key)
+                        store.set(value, forKey: key)
                     } else {
-                        defaults.removeObject(forKey: key)
+                        store.removeObject(forKey: key)
                     }
                 }
+                _ = store.synchronize()
+                model.moduleVersionsRunStorage = originalModelVersions
             }
 
-            let model = DataStoreTestModel()
-            model.moduleVersionsRunStorage = nil
+            model.moduleVersionsRunStorage = ""
             let versions = model.moduleVersionsRun
             try expect(versions.contains(Compatibility.version))
             try await Task.sleep(nanoseconds: 30_000_000)

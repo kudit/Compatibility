@@ -515,6 +515,9 @@ public extension TestCase {
             "Debug Tests": DebugLevel.tests,
             "Application Tests": Application.tests,
         ]
+#if DEBUG
+        tests["Deprecated API Tests"] = DeprecatedAPITests.tests
+#endif
 #if canImport(Foundation)
         tests.merge([
             "Coding Tests": codingTests,
@@ -579,4 +582,173 @@ import SwiftUI
     TestsListView(tests: Compatibility.threadingTests + Int.tests)
 }
 #endif
+#endif
+
+#if DEBUG && compiler(>=5.9)
+/// Exercises deprecated source-compatibility APIs in Debug builds without allowing their warnings to hide other diagnostics.
+@available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
+@MainActor
+enum DeprecatedAPITests {
+	#if compiler(>=6.4)
+	@diagnose(DeprecatedDeclaration, as: ignored)
+	#endif
+	private static func checkLegacyFoundationAPIs() throws {
+		var environment = Build.Environment.allCases[0]
+		environment.rotate()
+		try expect(environment == Build.Environment.allCases[1])
+
+		let versions: [Version] = ["1.2", "2.0", "1.2"]
+		try expect(versions.asStringArray == ["1.2", "2.0", "1.2"])
+		let converted = Version(operatingSystemVersion: Version("3.4"))
+		try expect(converted == Version("3.4"))
+		try expect(converted.operatingSystemVersion == converted)
+
+		try expect([1, 2, 3].randomItem.isMultiple(of: 1))
+		try expect([1, 2, 3].indexOf(item: 2) == 1)
+		let values = ["first": 1, "second": 2]
+		try expect(values.key(for: 2) == "second")
+
+		let date = Date(timeIntervalSince1970: 0)
+		let dateFormatter = DateFormatter()
+		dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+		dateFormatter.timeZone = .current
+		dateFormatter.dateFormat = String.mysqlDateFormat
+		let expectedFormattedDate = dateFormatter.string(from: date)
+		try expect(date.isOlderThanDays(-1))
+		try expect(date.isOlderThanHours(-1))
+		try expect(date.isOlderThanSeconds(-1))
+		try expect(date.string(withFormat: String.mysqlDateFormat) == expectedFormattedDate)
+		if #available(macOS 12, *) {
+			try expect(date.formatted(String.mysqlDateFormat) == expectedFormattedDate)
+		}
+		#if canImport(Combine)
+		if #available(iOS 15, macOS 12, tvOS 15, watchOS 8, *) {
+			_ = date.string(withStyle: .short)
+		}
+		#endif
+		let parsed = Date(dateString: "2024-01-02", format: "yyyy-MM-dd")
+		try expect(parsed.mysqlDate == "2024-01-02")
+
+		let filename = "report.archive.tar"
+		try expect(filename.fileBasename == "report.archive")
+		try expect(filename.fileExtension == "tar")
+		try expect("{\"ok\":true}".JSONObject as? [String: Bool] == ["ok": true])
+		try expect(1.byteString.isEmpty == false)
+		try expect(URL(fileURLWithPath: "/a") < URL(fileURLWithPath: "/b"))
+
+		let manager = FileManager.default
+		let fixture = manager.temporaryDirectory.appendingPathComponent("DeprecatedFileManagerTests-\(UUID().uuidString)", isDirectory: true)
+		try manager.createDirectory(at: fixture, withIntermediateDirectories: false)
+		defer { try? manager.removeItem(at: fixture) }
+		try Data().write(to: fixture.appendingPathComponent("visible.txt"))
+		let legacyFiles = try manager.files(in: fixture).map(\.lastPathComponent)
+		try expect(legacyFiles == ["visible.txt"])
+	}
+
+	#if compiler(>=6.4)
+	@diagnose(DeprecatedDeclaration, as: ignored)
+	#endif
+	private static func checkLegacyThreadingAPIs() async throws {
+		#if !arch(wasm32) && !hasFeature(Embedded)
+		await sleep(seconds: 0)
+		let operation: @Sendable () async -> Void = {}
+		try await background(operation)
+		let throwingOperation: @Sendable () async throws -> Int = { 7 }
+		let result = try await background(throwingOperation)
+		try expect(result == 7)
+		let optionalOperation: @Sendable () async -> Int? = { 8 }
+		let optionalResult = await background(optionalOperation)
+		try expect(optionalResult == 8)
+		delay(0) {}
+		#endif
+	}
+
+	#if canImport(SwiftUI) && canImport(Combine) && canImport(Foundation)
+	#if compiler(>=6.4)
+	@diagnose(DeprecatedDeclaration, as: ignored)
+	#endif
+	private static func checkLegacyTestViewInitializer() {
+		_ = AllTestsListView(additionalNamedTests: [:])
+	}
+	#endif
+
+	#if compiler(>=6.4)
+	@diagnose(DeprecatedDeclaration, as: ignored)
+	#endif
+	private static func checkAlwaysAvailableCompatibilityAPIs() async throws {
+		try expect(Compatibility.isDebug == Application.isDebug)
+		try expect(Compatibility.isSimulator == Build.isSimulator)
+		try expect(Compatibility.isPlayground == Build.isPlayground)
+		try expect(Compatibility.isPreview == Build.isPreview)
+		try expect(Compatibility.isMacCatalyst == Build.isMacCatalyst)
+		try expect(Application.compilerVersion == Build.compilerVersion)
+		try expect(Application.swiftVersion == Build.swiftVersion)
+		try expect(Application.isRealDevice == Build.isRealDevice)
+		try expect(Application.isSimulator == Build.isSimulator)
+		try expect(Application.isPlayground == Build.isPlayground)
+		try expect(Application.isPreview == Build.isPreview)
+		try expect(Application.isMacCatalyst == Build.isMacCatalyst)
+		try expect(Application.DEBUG == Build.isDebug)
+		try expect(!debugContext(isMainThread: true, file: #file, function: #function, line: #line, column: #column).isEmpty)
+
+		let originalSettings = Compatibility.settings
+		var settings = originalSettings
+		let oldTimestamp = settings.debugIncludeTimestamp
+		defer { Compatibility.settings = originalSettings }
+		settings.debugIncludeTimestamp.toggle()
+		try expect(settings.debugIncludeTimestamp != oldTimestamp)
+		let legacyFormat = settings.debugFormat("Deprecated API test", .OFF, true, false, true, false, #file, #function, #line, #column)
+		try expect(!legacyFormat.isEmpty)
+		Compatibility.settings = settings
+
+		let legacyTest = TestCase("Deprecated test aliases") {}
+		let _: Test = legacyTest
+		let legacyTask = legacyTest.task
+		try await legacyTask()
+
+		#if canImport(SwiftUI) && canImport(Combine) && canImport(Foundation)
+		let legacyDate = Date(string: "1970-01-01 00:00:00")
+		try expect(legacyDate.mysqlDate == "1970-01-01")
+		#endif
+	}
+
+	#if compiler(>=5.9) && canImport(Foundation)
+	#if compiler(>=6.4)
+	@diagnose(DeprecatedDeclaration, as: ignored)
+	#endif
+	private static func checkLegacyApplicationCloudProperties() throws {
+		let original = Application.iCloudSupported
+		defer { Application.iCloudSupported = original }
+		let legacy = Compatibility.iCloudSupported
+		try expect(legacy == original)
+		try expect(Compatibility.iCloudIsEnabled == Application.iCloudIsEnabled)
+		try expect(Compatibility.iCloudStatus == Application.iCloudStatus)
+	}
+	#endif
+
+	static var tests: [TestCase] {
+		var result = [
+			TestCase("Deprecated compatibility aliases") {
+				try await checkAlwaysAvailableCompatibilityAPIs()
+			},
+		]
+		result.append(TestCase("Deprecated Foundation compatibility APIs") {
+			try await checkLegacyFoundationAPIs()
+		})
+		result.append(TestCase("Deprecated threading compatibility APIs") {
+			try await checkLegacyThreadingAPIs()
+		})
+		#if compiler(>=5.9) && canImport(Foundation)
+		result.append(TestCase("Deprecated iCloud compatibility aliases") {
+			try await checkLegacyApplicationCloudProperties()
+		})
+		#endif
+		#if canImport(SwiftUI) && canImport(Combine) && canImport(Foundation)
+		result.append(TestCase("Deprecated test view initializer") {
+			await checkLegacyTestViewInitializer()
+		})
+		#endif
+		return result
+	}
+}
 #endif

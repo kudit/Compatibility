@@ -5,7 +5,7 @@ import SwiftUI
 @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
 public struct TestRow: View {
     @ObservedObject public var test: TestCase
-    
+
     // only necessary since in module and otherwise inaccessible outside package
     public init(test: TestCase) {
         self.test = test
@@ -48,7 +48,9 @@ struct TestsRowsView: View {
     var tests: [TestCase]
     var body: some View {
         ForEach(tests, id: \.title) { item in
-            TestRow(test: item)
+            LegacyListRow {
+                TestRow(test: item)
+            }
         }
     }
 }
@@ -133,7 +135,7 @@ public struct ModuleTestsListView: View {
     }
     private let module: Module.Type
     public var body: some View {
-        List {
+        LegacyList {
             ModuleTestSectionsView(modules: [module], additionalTests: model.additionalTests)
         }
         // test replacing background
@@ -150,29 +152,35 @@ private struct ModuleTestSectionsView: View {
     let additionalTests: OrderedDictionary<String, [TestCase]>
 
     var body: some View {
+		// TODO: APPINFO
+		LegacyListSection("Application Info") {
+			ForEach(Application.main.info.indices, id: \.self) { index in
+				LegacyListRow {
+					FieldView(Application.main.info[index])
+				}
+			}
+		}
         ForEach(additionalTests.keys.elements, id: \.self) { sectionName in
-			Backport.Section(sectionName) {
+			LegacyListSection(sectionName) {
                 TestsRowsView(tests: additionalTests[sectionName] ?? [])
             }
         }
         // Enumerated offsets avoid relying on metatype key paths while Build guarantees unique module identifiers.
         ForEach(Array(modules.enumerated()), id: \.offset) { _, module in
-            Section {
+            LegacyListSection("\(module.moduleName) v\(module.version)") {
                 DetailedModuleInfoRows(module: module)
                 if module.tests.isEmpty {
-                    Text("No tests provided")
-                        .foregroundColor(.secondary)
+                    LegacyListRow {
+                        Text("No tests provided")
+                            .foregroundColor(.secondary)
+                    }
                 } else {
                     ForEach(module.tests.keys.elements, id: \.self) { sectionName in
-                        VStack(alignment: .leading) {
-                            Text(sectionName)
-                                .font(.headline)
+                        LegacyListSection(sectionName) {
                             TestsRowsView(tests: module.tests[sectionName] ?? [])
                         }
                     }
                 }
-            } header: {
-                Text("\(module.moduleName) v\(module.version)")
             }
         }
     }
@@ -184,19 +192,30 @@ private struct DetailedModuleInfoRows: View {
     let module: Module.Type
     @State private var fields: [Field]?
     @State private var isLoading = false
+	
+	var fieldList: [Field] {
+		if let fields {
+			return fields
+		} else {
+			return module.moduleInfo
+		}
+	}
 
     var body: some View {
         Group {
-            if let fields {
-                ForEach(fields.indices, id: \.self) { index in
-                    FieldView(fields[index])
-                }
-            } else {
-                HStack {
-                    Backport<Any>.ProgressView()
-                    Text("Loading module information…")
-                        .font(.caption)
-                }
+            ForEach(fieldList.indices, id: \.self) { index in
+				LegacyListRow {
+					FieldView(fieldList[index])
+				}
+			}
+            if fields == nil {
+				LegacyListRow {
+					HStack {
+						Backport<Any>.ProgressView()
+						Text("Loading additional module information…")
+							.font(.caption)
+					}
+				}
             }
         }
         .onAppear {
@@ -243,7 +262,7 @@ private struct AllTestsListContent: View {
     @ObservedObject var model: AllTestsListModel
 
     var body: some View {
-        List {
+        LegacyList {
             ModuleTestSectionsView(modules: model.modules, additionalTests: model.additionalTests)
         }
         .backport.scrollContentBackground(.hidden)

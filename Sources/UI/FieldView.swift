@@ -34,19 +34,39 @@ public struct FieldView: View {
                     .font(.footnote).backport.foregroundStyle(.secondary)
             } else if let boolValue = field.value.boolValue {
                 TestCheck(label, boolValue)
-            } else if let symbol = field.symbol { // iCloud availability, swift
-                HStack {
-                    Text(colonLabel)
-                    Spacer()
-					Backport.Image(systemName: symbol)
-                        .backport.foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                    Text("\(valueString)")
-                        .backport.foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                }
-            } else {
-                Backport.LabeledContent(colonLabel, value: valueString)
+			} else if let symbol = field.symbol { // iCloud availability, swift
+				HStack {
+					Text(colonLabel)
+						.backport.foregroundStyle(.secondary)
+					Spacer()
+					Backport.Label(valueString, systemImage: symbol)
+						.multilineTextAlignment(.trailing)
+				}
+			} else if let symbolArray = field.value.symbolLabelArray {
+				HStack {
+					Text(colonLabel)
+						.backport.foregroundStyle(.secondary)
+					Spacer()
+					let indices = symbolArray.indices
+					ForEach(indices, id: \.self) { index in
+						let symbol = symbolArray[index]
+						// TODO: Have a way of rendering this with color when including Color framework because could encode/decode color...
+						Backport.Image(systemName: symbol.symbolName)
+						Text(symbol.label)
+						if index != indices.last {
+							Text(", ")
+								.backport.foregroundStyle(.secondary)
+						}
+					}
+				}
+			} else {
+				HStack(alignment: .top) {
+					Text(colonLabel)
+						.backport.foregroundStyle(.secondary)
+					Spacer()
+					Text(valueString)
+						.multilineTextAlignment(.trailing)
+				}
             }
         }.backport.focusable(true) // to allow scrolling in tvOS
     }
@@ -61,7 +81,11 @@ public struct TestCheck: View {
         self.state = state
     }
     public var body: some View {
-        Backport.Label(label, systemImage: state ? "checkmark.circle.fill" : "x.square.fill").backport.foregroundStyle(state ? .green : .gray)
+		HStack {
+			Spacer()
+			Backport.Label(label, systemImage: state ? "checkmark.circle.fill" : "x.square.fill")
+				.backport.foregroundStyle(state ? .green : .gray)
+		}
     }
 }
 

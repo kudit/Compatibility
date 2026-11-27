@@ -5,6 +5,10 @@
 //  Created by Ben Ku on 7/14/26.
 //
 
+// Color support for Build.Environment
+#if canImport(SwiftUI)
+import SwiftUI
+#endif
 
 // Environment struct that can get the build environment info since Application isn't supported on legacy platforms.  This allows pulling these out into a struct rather than an ObservableObject which is necessary for some of the Application features.
 public struct Build {
@@ -109,8 +113,12 @@ public struct Build {
         "8.x"
 #elseif compiler(>=7.0)
         "7.x"
+#elseif compiler(>=6.7)
+		"6.x"
+#elseif compiler(>=6.6)
+		"6.6"
 #elseif compiler(>=6.5)
-        "6.x"
+		"6.5"
 #elseif compiler(>=6.4)
         "6.4"
 #elseif compiler(>=6.3)
@@ -154,8 +162,12 @@ public struct Build {
         "8.x"
 #elseif swift(>=7.0)
         "7.x"
+#elseif swift(>=6.7)
+		"6.x"
+#elseif swift(>=6.6)
+		"6.6"
 #elseif swift(>=6.5)
-        "6.x"
+        "6.5"
 #elseif swift(>=6.4)
         "6.4"
 #elseif swift(>=6.3)
@@ -192,7 +204,7 @@ public struct Build {
     }
 
     // MARK: - Environmental info
-    public enum Environment: String, Sendable, RawRepresentable, CaseIterable, Identifiable, CaseNameConvertible, SymbolRepresentable {
+	public enum Environment: String, Sendable, RawRepresentable, CaseIterable, Identifiable, CaseNameConvertible, SymbolLabelRepresentable, Colorable {
         case debug = "Debug"
         /// The current process is running from an application bundle whose extension is `.app`.
         case app = "App"
@@ -211,6 +223,10 @@ public struct Build {
         public var id: Self {
             return self
         }
+
+		public var description: String {
+			self.rawValue
+		}
 
         /// Returns whether this environment is active for the current build/runtime.
         ///
@@ -233,7 +249,7 @@ public struct Build {
         }
 
         /// An SF Symbol name for the environment test.
-        public var symbolName: String {
+        public var symbolName: SFSymbol {
             switch self {
             case .debug:
                 return "ladybug"
@@ -265,7 +281,7 @@ public struct Build {
         /// SF Symbols are named vector assets and cannot be represented reliably as text,
         /// while emoji remain meaningful across Apple terminals, CI logs, and other platforms.
         /// Their artwork may vary by operating system, but each scalar remains stable text.
-        public var emoji: String {
+		public var emoji: String {
             switch self {
             case .debug: return "🪲"
             case .app: return "📦"
@@ -277,9 +293,42 @@ public struct Build {
             case .realDevice: return "📱"
             case .designedForiPad: return "📲"
             case .macCatalyst: return "💻"
-            @unknown default: return "❓"
+			@unknown default: return .defaultUnknownEmoji
             }
         }
+
+		#if canImport(SwiftUI)
+		/// A stable display color for presenting this environment alongside its symbol.
+		@available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
+		public var color: Color {
+			switch self {
+			case .debug:
+				return .red
+			case .app:
+				return .yellow
+			case .commandLineTool:
+				return .gray
+			case .testing:
+				return .yellow
+			case .realDevice:
+				return .green
+			case .simulator:
+				return .blue
+			case .playground:
+				return .orange
+			case .preview:
+				return .pink
+			case .designedForiPad:
+				return .purple
+			case .macCatalyst:
+				if #available(iOS 15, macCatalyst 15, tvOS 15, macOS 12, watchOS 8, *) {
+					return .teal
+				} else {
+					return .purple
+				}
+			}
+		}
+		#endif
 
         /// String Description for environment
         public var label: String {
@@ -504,42 +553,3 @@ public struct Build {
     }
 #endif
 }
-
-// Color support for Build.Environment
-#if canImport(SwiftUI) && canImport(Foundation)
-import SwiftUI
-import Foundation
-
-@available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
-public extension Build.Environment {
-    /// A stable display color for presenting this environment alongside its symbol.
-    var color: Color {
-        switch self {
-        case .debug:
-            return .red
-        case .app:
-            return .yellow
-        case .commandLineTool:
-            return .gray
-        case .testing:
-            return .yellow
-        case .realDevice:
-            return .green
-        case .simulator:
-            return .blue
-        case .playground:
-            return .orange
-        case .preview:
-            return .pink
-        case .designedForiPad:
-            return .purple
-        case .macCatalyst:
-            if #available(iOS 15, macCatalyst 15, tvOS 15, macOS 12, watchOS 8, *) {
-                return .teal
-            } else {
-                return .purple
-            }
-        }
-    }
-}
-#endif

@@ -53,12 +53,10 @@ extension DictionaryConvertible {
 
 // MARK: - Dictionary key lookup extensions
 public extension DictionaryConvertible where Value: AnyObject, Element == (key: Key, value: Value) {
-#if !DEBUG
     @available(*, deprecated, renamed: "firstKey(for:)")
     func key(for value: AnyObject) -> Key? {
         return firstKey(for: value)
     }
-#endif
     /// return the first encountered key for the given class object.
     func firstKey(for value: AnyObject) -> Key? {
         for (key, val) in self {
@@ -70,12 +68,10 @@ public extension DictionaryConvertible where Value: AnyObject, Element == (key: 
     }
 }
 public extension DictionaryConvertible where Value: Equatable, Element == (key: Key, value: Value) {
-#if !DEBUG
     @available(*, deprecated, renamed: "firstKey(for:)")
     func key(for value: Value) -> Key? {
         return firstKey(for: value)
     }
-#endif
     /// return the first encountered key for the given equatable value.
     func firstKey(for value: Value) -> Key? {
         for (key, val) in self {

@@ -39,6 +39,7 @@ public typealias SFSymbol = String
 public extension SFSymbol {
     static var unknownSymbolCharacter = "⍰"
     static let defaultUnknownSymbol = "questionmark.square.fill"
+	static let defaultUnknownEmoji = "❓"
 
     /// Maps a missing SF Symbol name to an older symbol name.
     ///
@@ -52,7 +53,7 @@ public extension SFSymbol {
 
     /// attempts to provide a fallback for a missing SF Symbol
     @MainActor
-    var fallbackForSymbol: String? {
+    var fallbackForSymbol: SFSymbol? {
         if let fallback = Self.fallbackSymbolMap[self] {
             return fallback
         }

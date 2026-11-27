@@ -48,7 +48,7 @@ for script in spichecks spichecks-install; do
 done
 
 case "${1:-}" in
-	--utm) "$work_dir/spichecks" --utm "$package_dir" "${@:2}" ;;
-	--install|--uninstall|--list|--help|-h) "$work_dir/spichecks" "$@" ;;
-	*) "$work_dir/spichecks" "$package_dir" "$@" ;;
+	--utm) SPI_CHECKS_CODE_VERSION="$compatibility_version" "$work_dir/spichecks" --utm "$package_dir" "${@:2}" ;;
+	--install|--uninstall|--list|--help|-h) SPI_CHECKS_CODE_VERSION="$compatibility_version" "$work_dir/spichecks" "$@" ;;
+	*) SPI_CHECKS_CODE_VERSION="$compatibility_version" "$work_dir/spichecks" "$package_dir" "$@" ;;
 esac

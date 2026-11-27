@@ -8,7 +8,7 @@
 
 public enum Compatibility: Module {
     /// The version of the Compatibility Library since cannot get directly from Package.swift.
-public static let version: Version = "1.21.9"
+public static let version: Version = "1.21.10"
 
     /// Public source repository for Compatibility so support reports can direct developers to its source and issue history.
     ///
@@ -21,10 +21,14 @@ public static let version: Version = "1.21.9"
     /// These portable build fields remain synchronous and nonisolated so command-line, older Apple,
     /// WASM, and other non-UI clients can always produce meaningful module output.
     public static var moduleInfo: [Field] {
-        return [
+        var info = [
             Field("Swift Version", Build.swiftVersion, symbol: "swift"),
-            Field("Compiler Version", Build.compilerVersion),
+			Field("Compiler Version", Build.compilerVersion, symbol: "chevron.left.forwardslash.chevron.right"),
         ]
+		#if DEBUG
+		info.append(Field("Build Environments", Build.environments()))
+		#endif
+		return info
     }
 
     /// Loads complete module information, including application details where that state is supported.
@@ -99,7 +103,7 @@ public static let version: Version = "1.21.9"
 
  2014 (Swift announced, for OperatingSystemVersion)
  canImport(HealthKit) || canImport(Metal) (iOS/iPadOS/Catalyst only)
- @available(iOS 8, macOS 10.1, *)
+ @available(iOS 8, macOS 10.10, *)
 	iOS 8
 	macOS 10.10
 	Mac Catalyst 13
@@ -144,10 +148,10 @@ public static let version: Version = "1.21.9"
 	Mac Catalyst 13.0+
 	tvOS 13+
 	watchOS 6+
-	SF Symbols 1.0
+	SF Symbols 1.0 (APIs not available yet)
     Xcode 11
 
- 2020 @StateObject
+ 2020 @StateObject (first year of SF Symbols)
  canImport(AppleArchive)
 	iOS 14+
 	iPadOS 14.0+
@@ -212,7 +216,7 @@ public static let version: Version = "1.21.9"
     SF Symbols 7.0
     Xcode 26
 
- 2026 Swift 6.3 (March), Swift 6.4? (September)
+ 2026 Swift 6.3 (March), Swift 6.4 (September)
     xOS 27+ Golden Gate
     SF Symbols 8.0
     Xcode 27
@@ -303,7 +307,7 @@ import SwiftUI
 @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
 public struct CompatibilityEnvironmentTestView: View {
 #if compiler(>=5.9) && canImport(Combine)
-    @CloudStorage(.compatibilityVersionsRunKey) var previouslyRunCompatibilityVersions = Compatibility.version.rawValue
+    @CloudStorage(.compatibilityVersionsRunKey, mergePolicy: .versionString) var previouslyRunCompatibilityVersions = Compatibility.version.rawValue
 #endif
     /// Complete deferred module information; `nil` keeps the loading state distinct from the portable baseline.
     @State private var loadedModuleInfo: [Field]?
@@ -313,9 +317,11 @@ public struct CompatibilityEnvironmentTestView: View {
     public init() {}
 
     /// Structured application fields displayed by the environment test view.
+	/// TODO APPINFO
     public var applicationInfo: [Field] {
         var info = [
-            Field("Name", "\(Application.main.name) (\(Application.main.appName).app)"),
+			Field("Name", Application.main.name),
+			Field("App Name", "\(Application.main.appName).app"),
             Field("App Identifier", Application.main.appIdentifier),
             Field("App Version", "v\(Application.main.debugVersion)"),
             // Bundle.buildDate is the Info.plist modification date rather than an embedded compiler
@@ -327,7 +333,7 @@ public struct CompatibilityEnvironmentTestView: View {
         ]
         let previousVersions = Application.main.previouslyRunVersions
         if previousVersions.count > 0 {
-            info.append(Field("Previously run versions", previousVersions.pretty))
+			info.append(Field("Previously run version\(previousVersions.pluralEnding())", previousVersions.pretty))
         }
         return info
     }
@@ -352,12 +358,6 @@ public struct CompatibilityEnvironmentTestView: View {
     public var body: some View {
         LegacyList {
             LegacyListSection("Environment") {
-                LegacyListRow {
-                    FieldView(Field("Swift Version", Build.swiftVersion, symbol: "swift"))
-                }
-                LegacyListRow {
-                    FieldView(Field("Compiler Version", Build.compilerVersion))
-                }
                 LegacyListRow {
                     EnvironmentsView(Build.environments(), expansionProgress: $environmentExpansionProgress)
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -234,7 +234,7 @@ public enum Support: Module {
         [Field("\(moduleName) Version", version)]
     }
 
-    /// Detailed information may await actor-isolated state, calculation, or network work.  This can include moduleInfo or customize if necessary.
+    /// Detailed information may await actor-isolated state, calculation, or network work.  This replaces moduleInfo so it should include moduleInfo or customize if desired.
     @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
     public static func loadDetailedModuleInfo() async -> [Field] {
         moduleInfo + [Field("Deferred Detail", "Available")]

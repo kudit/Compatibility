@@ -215,7 +215,7 @@ public extension Menu where LabelView == Text {
 public extension Menu where LabelView == Image {
 	init(
 		_ title: some StringProtocol,
-		symbolName: String,
+		symbolName: SFSymbol,
 		@ViewBuilder content: @escaping () -> Content
 	) {
 		self.init(content: content, label: { Image(systemName: symbolName) })
@@ -249,7 +249,7 @@ class MenuButton: UIButton {
 
 @available(iOS 13, macOS 10.15, tvOS 13, watchOS 6, *)
 public struct MenuTest: View {
-    @Binding var symbol: String
+    @Binding var symbol: SFSymbol
     private let accessibilityIdentifier: String
 
     public init(symbol: Binding<String>, accessibilityIdentifier: String = "radial.symbols.menu") {

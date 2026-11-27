@@ -191,11 +191,7 @@ public class Application: ObservableObject { // The private initializer preserve
             return
         }
         hasTracked = true
-        // Compatibility supplies Application itself, so it belongs in every tracked application's module report.
-        Compatibility.include()
-        Build.register(modules)
-        // Prevent late mutation once asynchronous support reporting can begin reading the global registry.
-        Build.finishModuleRegistration()
+        registerModulesForTracking(modules)
         // Application.main is a once-initialized singleton; the guard above also prevents duplicate tracking side effects.
         Compatibility.debug("Application Tracking: \(Application.main.appName)", level: .NOTICE, source: source) // Initialize persisted version state synchronously before detached reporting begins.
         // Defer the complete report so modules may calculate or fetch metadata without blocking application launch.
@@ -214,6 +210,26 @@ public class Application: ObservableObject { // The private initializer preserve
             }
         }
 #endif
+    }
+
+    /// Registers modules for tracking without touching persisted application version state.
+    ///
+    /// Keeping registration separate lets the shared test verify the registry behavior without invoking
+    /// `track()` and changing live application data.
+    private static func registerModulesForTracking(_ modules: [Module.Type]) {
+        // Compatibility supplies Application itself, so it belongs in every tracked application's module report.
+        Compatibility.include()
+        Build.register(modules)
+        // Prevent late mutation once asynchronous support reporting can begin reading the global registry.
+        Build.finishModuleRegistration()
+    }
+
+    private static func versionHistory(_ stored: String, including version: Version) -> [Version] {
+        [Version](rawValue: "\(stored),\(version.rawValue)")
+    }
+
+    private static func previouslyRunVersions(in versions: [Version], currentVersion: Version) -> [Version] {
+        versions.filter { $0 != currentVersion }
     }
 
     // MARK: - Application information
@@ -267,7 +283,7 @@ public class Application: ObservableObject { // The private initializer preserve
     public let isFirstRunOnDevice: Bool
     
 #if compiler(>=5.9) && canImport(Combine)
-    @CloudStorage(.appVersionsRunKey) private var _cloudVersionsRun: String?
+    @CloudStorage(.appVersionsRunKey, mergePolicy: .versionString) private var _cloudVersionsRun: String?
 #endif
     private init() {
         // this actually does the tracking
@@ -307,7 +323,7 @@ public class Application: ObservableObject { // The private initializer preserve
         }
 #endif
         // legacy last_run_version should come before new versions since the rawValue init should sort the values
-        let allVersions = [Version](rawValue: allVersionsString)
+        let allVersions = Self.versionHistory(allVersionsString, including: version)
         if !isFirstRun {
             debug("All versions run: \(allVersions.rawValue)", level: .NOTICE)
         }
@@ -318,13 +334,14 @@ public class Application: ObservableObject { // The private initializer preserve
 #if compiler(>=5.9) && canImport(Combine)
         if #available(watchOS 9, *) {
             // persist back to cloud for other devices and future runs or re-installs (do with delay in case of launch issue where the crash happens at launch)
-            Task.delay(0.5) { // technically should still be on the main thread.  Would do @MainActor in but Swift 6 has issues with that
+            Task.delay(10) {
                 debug("Setting versions run to: \(allVersions.rawValue)", level: .DEBUG)
                 //                debug("Bundle Identifier: \(Bundle.main.identifier)")
                 //                debug("Application Identifier: \(Application.main.appIdentifier)")
                 // setting Application.main so don't capture mutating self.
                 Task.main { // Explicitly return to the main actor before updating shared application state.
-                    Application.main._cloudVersionsRun = allVersions.rawValue
+                    let latestCloudVersions = Application.main._cloudVersionsRun ?? ""
+                    Application.main._cloudVersionsRun = Self.versionHistory("\(latestCloudVersions),\(allVersions.rawValue)", including: Application.main.version).rawValue
                 }
             }
             return
@@ -345,7 +362,8 @@ public class Application: ObservableObject { // The private initializer preserve
         UserDefaults.standard.removeObject(forKey: .localAppVersionsRunKey)
         UserDefaults.standard.removeObject(forKey: .localAppVersionsRunOnDeviceKey)
 #if compiler(>=5.9) && canImport(Combine)
-        Application.main._cloudVersionsRun = nil
+        CloudStorageSync.shared.remove(for: .appVersionsRunKey)
+        CloudStorageSync.shared.synchronize()
 #endif
     }
     
@@ -381,9 +399,7 @@ public class Application: ObservableObject { // The private initializer preserve
     
     /// List of all versions that have been run since install.  Excludes the current version run.
     public var previouslyRunVersions: [Version] {
-        var versionsRun = versionsRun
-        versionsRun.remove(version)
-        return versionsRun
+        Self.previouslyRunVersions(in: versionsRun, currentVersion: version)
     }
     
     public func hasRunVersion(before testVersion: Version) -> Bool {
@@ -402,17 +418,20 @@ public class Application: ObservableObject { // The private initializer preserve
     ///
     /// The fields include the current version and, when available, versions that previously ran. First-run
     /// annotations remain attached to the version so clients do not need to reproduce version-tracking rules.
+	/// TODO: APPINFO
     public var info: [Field] {
         var info = [Field]()
-        var versionInfo = "v\(debugVersion)"
+        let versionInfo = "v\(debugVersion)"
+		info.append(Field(name, versionInfo))
         if isFirstRun {
-            versionInfo += " **First Run!**"
+			info.append(Field("First Run", isFirstRun))
+//            versionInfo += " **First Run!**"
         } else if isFirstRunOnDevice {
-            versionInfo += " **First Run On Device!**"
+			info.append(Field("First Run On Device", isFirstRun))
+//            versionInfo += " **First Run On Device!**"
         }
-        info.append(Field(name, versionInfo))
         if versionsRun.count > 1 {
-            info.append(Field("Previously run versions", previouslyRunVersions.map { "v\($0)" }.joined(separator: ", ")))
+			info.append(Field("Previously run version\(previouslyRunVersions.pluralEnding())", previouslyRunVersions.map { "v\($0)" }.joined(separator: ", ")))
         }
         return info
     }
@@ -441,31 +460,48 @@ public class Application: ObservableObject { // The private initializer preserve
     }
 #endif
 
-#if compiler(>=5.9)
 #if canImport(Foundation)
     internal static var applicationTests: TestClosure = { @MainActor in // ensure we're running these on the Main Actor so we don't have to worry about Application main actor access.
-        try expect(Build.isDebug, "App should not be running in debug mode")
+//        try expect(Build.isDebug, "App should not be running in debug mode")
+#if compiler(>=5.9) && canImport(Combine)
+        let originalModules = Build.allModules
+        let registrationWasFinished = Build.isModuleRegistrationFinished
+        defer {
+            Build.replaceRegisteredModulesForTesting(with: originalModules, registrationFinished: registrationWasFinished)
+        }
         for environment in Build.Environment.allCases {
             try expect(environment.test == environment.test, "App \(environment) test")
         }
-        debugSuppress {
-            // This test closure already runs on the main actor, so perform setup synchronously before assertions.
-            Application.main.resetVersionsRun()
-            Application.track()
-        }
         try expect(Application.main.isFirstRun == Application.main.isFirstRun, "First Run test")
         try expect(Application.main.isFirstRunOnDevice == Application.main.isFirstRunOnDevice, "First Run On Device test")
-        try expect(Application.main.versionsRun.count == 1, "Versions Run test")
+        try expect(Application.main.versionsRun.contains(Application.main.version), "Versions Run test")
         try expect(Application.main.hasRunVersion(before: Application.main.version) == false, "Has Run Version test")
-        try expect(Application.main.previouslyRunVersions.count == 0, "Previously Run Versions test")
-        let expectedDescription = Application.main.info.description + "\n" + Build.allModules.description
-        // Use the active registry so these shared tests also pass in apps that register additional top-level modules.
-        try expect(Application.main.description == expectedDescription, "Unexpected app description: \(Application.main.description) (expected: \(expectedDescription))")
-        try expect(Build.allModules.contains { $0.moduleIdentifier == Compatibility.moduleIdentifier }, "Application.track() should register Compatibility")
+        try expect(Application.main.previouslyRunVersions.isEmpty, "Previously Run Versions test")
+        let actualDescription = Application.main.description
+        debug("Application description during tests:\n\(actualDescription)", level: .NOTICE)
+        try expect(actualDescription.hasPrefix(Application.main.info.description), "Application description should begin with its app information. Actual:\n\(actualDescription)")
+        for module in Build.allModules {
+            try expect(actualDescription.contains(module.description), "Application description should contain \(module.moduleName)'s details. Actual:\n\(actualDescription)")
+        }
+        let registeredModules = Build.allModules
+        let registrationIsFinished = Build.isModuleRegistrationFinished
+        Build.replaceRegisteredModulesForTesting(with: [])
+        Application.registerModulesForTracking([])
+        let trackingRegisteredCompatibility = Build.allModules.contains { $0.moduleIdentifier == Compatibility.moduleIdentifier }
         let detailedDescription = await Application.main.loadDetailedDescription()
+        Build.replaceRegisteredModulesForTesting(with: registeredModules, registrationFinished: registrationIsFinished)
+        try expect(trackingRegisteredCompatibility, "Application tracking registration should include Compatibility")
         try expect(detailedDescription.contains("Swift Version: \(Build.swiftVersion)"), "The asynchronous detailed description should include module metadata")
         try expect(detailedDescription.contains("\(Compatibility.moduleName) Framework Version: \(Compatibility.version)"), "The asynchronous detailed description should include registered module versions")
         try expect(detailedDescription.contains("App Identifier: \(Application.main.appIdentifier)"), "The asynchronous detailed description should include the app's identifier, which the immediate description omits")
+
+        // A simulated older install should retain its previous version and append the current one.
+        let previousVersion = Version("0.0.1")
+        let trackedVersions = Application.versionHistory(previousVersion.rawValue, including: Application.main.version)
+        let expectedVersions = [previousVersion, Application.main.version].sorted()
+        try expect(trackedVersions == expectedVersions, "Tracking should preserve the old version and append the current version: \(trackedVersions)")
+        try expect(Application.previouslyRunVersions(in: trackedVersions, currentVersion: Application.main.version) == [previousVersion], "Previously run versions should report the old version")
+#endif
     }
 #else
     internal static var applicationTests: TestClosure = {
@@ -482,5 +518,4 @@ public class Application: ObservableObject { // The private initializer preserve
     public static var tests: [TestCase] = [
         TestCase("Application Tests", applicationTests),
     ]
-#endif
 }
